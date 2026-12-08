@@ -46,6 +46,7 @@ const nombresExposicion = {
     moderada: "Exposición Moderada (Moderate)",
     severa: "Exposición Severa (Severe)"
 };
+
 // TABLA 9-4: Volumen de Agregado Grueso por unidad de volumen de concreto (b/b0)
 const tabla9_4_b_b0 = {
     0.375: { 2.40: 0.50, 2.60: 0.48, 2.80: 0.46, 3.00: 0.44 },
@@ -75,6 +76,7 @@ function obtenerBb0(tmn, mf) {
     }
     return 0.62;
 }
+
 // FUNCIONES AUXILIARES
 function alternarCampoS() {
     const tieneS = document.getElementById('tieneDesviacion') ? document.getElementById('tieneDesviacion').value : 'no';
@@ -254,7 +256,6 @@ function procesarCalculos() {
     const absArenaVal = document.getElementById('absArena') ? parseFloat(document.getElementById('absArena').value) || 0 : 0;
 
     // 1. Corrección de agua exacta con tu fórmula:
-    // Agua Corregida = Agua Inicial + Wsg*(CAg - CHg)/100 + Wsf*(CAf - CHf)/100
     const aporteAguaGrava = Wsg * ((absGravaVal - humGravaVal) / 100);
     const aporteAguaArena = Wf * ((absArenaVal - humArenaVal) / 100);
     const aguaCorregida = aguaKg + aporteAguaGrava + aporteAguaArena;
@@ -320,8 +321,95 @@ function procesarCalculos() {
     if (document.getElementById('tbl-total-seco')) document.getElementById('tbl-total-seco').innerText = densidadSeca.toFixed(1);
     if (document.getElementById('tbl-total-hum')) document.getElementById('tbl-total-hum').innerText = densidadHumeda.toFixed(1);
 
-    // Mostrar contenedor
+    // Mostrar contenedor resumen
     if (document.getElementById('tarjeta-resumen')) document.getElementById('tarjeta-resumen').style.display = 'block';
+
+    // --- PASO 10: DOSIFICACIÓN PARA CILINDROS ESTÁNDAR (100 mm x 200 mm) ---
+    calcularPorCilindros(cementoKg, aguaCorregida, W_grava_humeda, W_arena_humeda);
+}
+
+function calcularPorCilindros(cemento, aguaHumeda, gravaHumeda, arenaHumeda) {
+    const inputCil = document.getElementById('numCilindros');
+    const inputDesp = document.getElementById('desperdicioCilindros');
+    if (!inputCil) return;
+
+    const nCilindros = parseInt(inputCil.value) || 0;
+    const desperdicioPct = inputDesp ? (parseFloat(inputDesp.value) || 0) : 10;
+
+    // Eliminar tarjeta previa de cilindros si ya existe para evitar duplicados al recalcular
+    const previa = document.getElementById('tarjeta-cilindros');
+    if (previa) previa.remove();
+
+    if (nCilindros <= 0) return;
+
+    // Volumen de 1 cilindro estándar de 100mm x 200mm (en m³)
+    const radio = 0.05; // 50 mm = 0.05 m
+    const altura = 0.20; // 200 mm = 0.20 m
+    const volUnitario = Math.PI * Math.pow(radio, 2) * altura; // 0.001570796 m³
+
+    // Volumen total requerido con factor de desperdicio
+    const factorDesperdicio = 1 + (desperdicioPct / 100);
+    const volTotal = volUnitario * nCilindros * factorDesperdicio;
+
+    // Cantidades escaladas (en kg y gramos para balanza de laboratorio)
+    const cemCil = cemento * volTotal;
+    const aguaCil = aguaHumeda * volTotal;
+    const gravaCil = gravaHumeda * volTotal;
+    const arenaCil = arenaHumeda * volTotal;
+    const totalCil = cemCil + aguaCil + gravaCil + arenaCil;
+
+    const htmlCilindros = `
+        <div id="tarjeta-cilindros" class="tarjeta-paso paso-9" style="margin-top: 25px;">
+            <h4>🧪 Paso Final: Dosificación para ${nCilindros} Cilindros Estándar (100 × 200 mm)</h4>
+            <div class="grid-geometria">
+                <p><strong>Volumen unitario:</strong> ${(volUnitario * 1000).toFixed(2)} L</p>
+                <p><strong>Desperdicio aplicado:</strong> ${desperdicioPct}%</p>
+                <p><strong>Volumen total mezcla:</strong> ${(volTotal * 1000).toFixed(2)} L (${volTotal.toFixed(5)} m³)</p>
+            </div>
+            <hr class="divisor-paso">
+            <table class="tabla-aci">
+                <thead>
+                    <tr>
+                        <th class="text-left">Material (Estado Húmedo)</th>
+                        <th>Peso (kg)</th>
+                        <th>Peso en Balanza (g)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="text-left fw-bold">Cemento</td>
+                        <td>${cemCil.toFixed(3)}</td>
+                        <td class="val-humedo">${(cemCil * 1000).toFixed(1)} g</td>
+                    </tr>
+                    <tr class="fila-impar">
+                        <td class="text-left fw-bold">Agua efectiva</td>
+                        <td>${aguaCil.toFixed(3)}</td>
+                        <td class="val-humedo">${(aguaCil * 1000).toFixed(1)} g</td>
+                    </tr>
+                    <tr>
+                        <td class="text-left fw-bold">Agregado Grueso (Grava)</td>
+                        <td>${gravaCil.toFixed(3)}</td>
+                        <td class="val-humedo">${(gravaCil * 1000).toFixed(1)} g</td>
+                    </tr>
+                    <tr class="fila-impar">
+                        <td class="text-left fw-bold">Agregado Fino (Arena)</td>
+                        <td>${arenaCil.toFixed(3)}</td>
+                        <td class="val-humedo">${(arenaCil * 1000).toFixed(1)} g</td>
+                    </tr>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td class="text-left">TOTAL MEZCLA</td>
+                        <td class="highlight-total">${totalCil.toFixed(3)} kg</td>
+                        <td class="highlight-total-hum">${(totalCil * 1000).toFixed(1)} g</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    `;
+
+    const contenedor = document.getElementById('seccion-resultados') || document.body;
+    contenedor.insertAdjacentHTML('beforeend', htmlCilindros);
 }
 
 function evaluarSeparacionS() {
